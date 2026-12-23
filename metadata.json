@@ -1,0 +1,6 @@
+{
+  "name": "ATITC Smart Food Canteen Management System",
+  "description": "Smart college canteen management portal with role-based access, live AI face verification, GPS check-in, unique daily barcodes, USB & camera scanner, meal schedules, and PDF/Excel analytics.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

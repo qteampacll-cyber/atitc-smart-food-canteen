@@ -1,0 +1,436 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'qteampacll@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOperator() {
+      return isVerified() && (
+        isAdmin() ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'operator' &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+        )
+      );
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isReqString(data, field, minLen, maxLen) {
+      return (field in data) && data[field] is string && data[field].size() >= minLen && data[field].size() <= maxLen;
+    }
+
+    function isTimestamp(data, field) {
+      return (field in data) && data[field] is timestamp;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'personId', 'status', 'photoUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isReqString(data, 'email', 3, 180)
+        && isReqString(data, 'displayName', 1, 120)
+        && data.role in ['super_admin', 'operator', 'staff', 'student']
+        && data.status in ['active', 'inactive']
+        && isOptString(data, 'personId', 128)
+        && isOptString(data, 'photoUrl', 600)
+        && isTimestamp(data, 'createdAt')
+        && isTimestamp(data, 'updatedAt');
+    }
+
+    function isValidAdminSentinel(data) {
+      return data.keys().hasAll(['email', 'grantedAt'])
+        && data.keys().hasOnly(['email', 'grantedAt'])
+        && isReqString(data, 'email', 3, 180)
+        && isTimestamp(data, 'grantedAt');
+    }
+
+    function isValidDepartment(data) {
+      return data.keys().hasAll(['name', 'code', 'createdAt'])
+        && data.keys().hasOnly(['name', 'code', 'hodName', 'trades', 'createdAt'])
+        && isReqString(data, 'name', 2, 100)
+        && isReqString(data, 'code', 2, 20)
+        && data.code.matches('^[A-Z0-9_\\-]+$')
+        && isOptString(data, 'hodName', 100)
+        && isOptString(data, 'trades', 240)
+        && isTimestamp(data, 'createdAt');
+    }
+
+    function isValidPerson(data) {
+      return data.keys().hasAll(['regNumber', 'fullName', 'category', 'departmentName', 'accountStatus', 'faceRegistered', 'faceConsentGiven', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['regNumber', 'fullName', 'category', 'departmentId', 'departmentName', 'trade', 'mobile', 'email', 'photoUrl', 'ownerUid', 'faceRegistered', 'faceConsentGiven', 'accountStatus', 'accessibilityPinHash', 'createdAt', 'updatedAt'])
+        && isReqString(data, 'regNumber', 3, 40)
+        && data.regNumber.matches('^[a-zA-Z0-9_\\-]+$')
+        && isReqString(data, 'fullName', 2, 120)
+        && data.category in ['student', 'staff']
+        && isReqString(data, 'departmentName', 2, 100)
+        && isOptString(data, 'departmentId', 128)
+        && isOptString(data, 'trade', 100)
+        && isOptString(data, 'mobile', 20)
+        && isOptString(data, 'email', 180)
+        && isOptString(data, 'photoUrl', 600)
+        && isOptString(data, 'ownerUid', 128)
+        && isOptString(data, 'accessibilityPinHash', 300)
+        && data.faceRegistered is bool
+        && data.faceConsentGiven is bool
+        && data.accountStatus in ['active', 'inactive']
+        && isTimestamp(data, 'createdAt')
+        && isTimestamp(data, 'updatedAt');
+    }
+
+    function isValidFaceRecord(data) {
+      return data.keys().hasAll(['personId', 'consentGiven', 'consentTimestamp', 'fingerprintHash', 'updatedAt'])
+        && data.keys().hasOnly(['personId', 'ownerUid', 'consentGiven', 'consentTimestamp', 'referenceImageData', 'faceSummary', 'fingerprintHash', 'updatedAt'])
+        && isValidId(data.personId)
+        && isOptString(data, 'ownerUid', 128)
+        && data.consentGiven == true
+        && isTimestamp(data, 'consentTimestamp')
+        && isOptString(data, 'referenceImageData', 220000)
+        && isOptString(data, 'faceSummary', 500)
+        && isReqString(data, 'fingerprintHash', 8, 128)
+        && isTimestamp(data, 'updatedAt');
+    }
+
+    function isValidOperator(data) {
+      return data.keys().hasAll(['operatorCode', 'fullName', 'counterName', 'status', 'createdAt'])
+        && data.keys().hasOnly(['operatorCode', 'fullName', 'counterName', 'email', 'mobile', 'ownerUid', 'status', 'createdAt'])
+        && isReqString(data, 'operatorCode', 2, 40)
+        && data.operatorCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && isReqString(data, 'fullName', 2, 120)
+        && isReqString(data, 'counterName', 2, 80)
+        && isOptString(data, 'email', 180)
+        && isOptString(data, 'mobile', 20)
+        && isOptString(data, 'ownerUid', 128)
+        && data.status in ['active', 'inactive']
+        && isTimestamp(data, 'createdAt');
+    }
+
+    function isValidMeal(data) {
+      return data.keys().hasAll(['name', 'enabled', 'studentStart', 'studentEnd', 'staffStart', 'staffEnd', 'studentEligible', 'staffEligible', 'dailyQuota', 'sortOrder'])
+        && data.keys().hasOnly(['name', 'enabled', 'studentStart', 'studentEnd', 'staffStart', 'staffEnd', 'studentEligible', 'staffEligible', 'dailyQuota', 'sortOrder', 'updatedAt'])
+        && data.name in ['Breakfast', 'Lunch', 'Evening Snacks', 'Dinner']
+        && data.enabled is bool
+        && isReqString(data, 'studentStart', 5, 5) && data.studentStart.matches('^[0-2][0-9]:[0-5][0-9]$')
+        && isReqString(data, 'studentEnd', 5, 5) && data.studentEnd.matches('^[0-2][0-9]:[0-5][0-9]$')
+        && isReqString(data, 'staffStart', 5, 5) && data.staffStart.matches('^[0-2][0-9]:[0-5][0-9]$')
+        && isReqString(data, 'staffEnd', 5, 5) && data.staffEnd.matches('^[0-2][0-9]:[0-5][0-9]$')
+        && data.studentEligible is bool
+        && data.staffEligible is bool
+        && data.dailyQuota is int && data.dailyQuota >= 0 && data.dailyQuota <= 50000
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 20
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidToken(data) {
+      return data.keys().hasAll(['barcodeValue', 'personId', 'regNumber', 'personName', 'category', 'departmentName', 'dateKey', 'expiresAtIso', 'verificationMethod', 'gpsVerified', 'status', 'reprintCount', 'ownerUid', 'createdAt'])
+        && data.keys().hasOnly(['barcodeValue', 'personId', 'regNumber', 'personName', 'category', 'departmentName', 'dateKey', 'expiresAtIso', 'verificationMethod', 'gpsDistanceMeters', 'gpsAccuracyMeters', 'gpsVerified', 'status', 'reprintCount', 'ownerUid', 'createdAt'])
+        && isReqString(data, 'barcodeValue', 6, 64) && data.barcodeValue.matches('^[A-Z0-9_\\-]+$')
+        && isValidId(data.personId)
+        && isReqString(data, 'regNumber', 3, 40)
+        && isReqString(data, 'personName', 2, 120)
+        && data.category in ['student', 'staff']
+        && isReqString(data, 'departmentName', 2, 100)
+        && isReqString(data, 'dateKey', 10, 10) && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isReqString(data, 'expiresAtIso', 10, 40)
+        && data.verificationMethod in ['face_ai', 'accessibility_pin', 'admin_reprint']
+        && (!('gpsDistanceMeters' in data) || data.gpsDistanceMeters is number)
+        && (!('gpsAccuracyMeters' in data) || data.gpsAccuracyMeters is number)
+        && data.gpsVerified is bool
+        && data.status in ['active', 'expired', 'revoked']
+        && data.reprintCount is int && data.reprintCount >= 0 && data.reprintCount <= 100
+        && isValidId(data.ownerUid)
+        && isTimestamp(data, 'createdAt');
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['barcodeValue', 'personName', 'category', 'mealName', 'dateKey', 'timeLabel', 'operatorUid', 'operatorName', 'status', 'scanMethod', 'createdAt'])
+        && data.keys().hasOnly(['barcodeValue', 'tokenId', 'personId', 'regNumber', 'personName', 'category', 'departmentName', 'mealId', 'mealName', 'dateKey', 'timeLabel', 'operatorUid', 'operatorName', 'status', 'rejectionReason', 'scanMethod', 'createdAt'])
+        && isReqString(data, 'barcodeValue', 1, 64)
+        && isOptString(data, 'tokenId', 180)
+        && isOptString(data, 'personId', 128)
+        && isOptString(data, 'regNumber', 40)
+        && isReqString(data, 'personName', 1, 120)
+        && data.category in ['student', 'staff', 'unknown']
+        && isOptString(data, 'departmentName', 100)
+        && isOptString(data, 'mealId', 64)
+        && isReqString(data, 'mealName', 2, 40)
+        && isReqString(data, 'dateKey', 10, 10) && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isReqString(data, 'timeLabel', 2, 20)
+        && isValidId(data.operatorUid)
+        && isReqString(data, 'operatorName', 2, 120)
+        && data.status in ['served', 'rejected']
+        && isOptString(data, 'rejectionReason', 200)
+        && data.scanMethod in ['usb_hid', 'camera', 'manual']
+        && isTimestamp(data, 'createdAt');
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['collegeName', 'canteenLat', 'canteenLng', 'allowedRadiusMeters', 'barcodePrefix', 'barcodeExpiryHour', 'soundAlertsEnabled', 'requireFaceForBarcode', 'requireGpsForBarcode', 'updatedAt'])
+        && data.keys().hasOnly(['collegeName', 'collegeAddress', 'collegeTagline', 'canteenLat', 'canteenLng', 'allowedRadiusMeters', 'barcodePrefix', 'barcodeExpiryHour', 'soundAlertsEnabled', 'requireFaceForBarcode', 'requireGpsForBarcode', 'updatedAt'])
+        && isReqString(data, 'collegeName', 2, 160)
+        && isOptString(data, 'collegeAddress', 260)
+        && isOptString(data, 'collegeTagline', 160)
+        && data.canteenLat is number && data.canteenLat >= -90 && data.canteenLat <= 90
+        && data.canteenLng is number && data.canteenLng >= -180 && data.canteenLng <= 180
+        && data.allowedRadiusMeters is int && data.allowedRadiusMeters >= 10 && data.allowedRadiusMeters <= 50000
+        && isReqString(data, 'barcodePrefix', 2, 12) && data.barcodePrefix.matches('^[A-Z0-9]+$')
+        && data.barcodeExpiryHour is int && data.barcodeExpiryHour >= 0 && data.barcodeExpiryHour <= 23
+        && data.soundAlertsEnabled is bool
+        && data.requireFaceForBarcode is bool
+        && data.requireGpsForBarcode is bool
+        && isTimestamp(data, 'updatedAt');
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['targetRole', 'title', 'message', 'severity', 'read', 'createdAt'])
+        && data.keys().hasOnly(['targetUid', 'targetRole', 'title', 'message', 'severity', 'read', 'createdAt'])
+        && isOptString(data, 'targetUid', 128)
+        && data.targetRole in ['all', 'super_admin', 'operator', 'staff', 'student']
+        && isReqString(data, 'title', 2, 120)
+        && isReqString(data, 'message', 2, 400)
+        && data.severity in ['info', 'success', 'warning', 'error']
+        && data.read is bool
+        && isTimestamp(data, 'createdAt');
+    }
+
+    function isValidLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorName', 'actorRole', 'action', 'details', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorName', 'actorRole', 'action', 'targetType', 'targetId', 'details', 'createdAt'])
+        && isValidId(data.actorUid)
+        && isReqString(data, 'actorName', 1, 120)
+        && isReqString(data, 'actorRole', 1, 40)
+        && isReqString(data, 'action', 2, 80)
+        && isOptString(data, 'targetType', 60)
+        && isOptString(data, 'targetId', 160)
+        && isReqString(data, 'details', 1, 400)
+        && isTimestamp(data, 'createdAt');
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || existing().uid == request.auth.uid);
+      allow create: if isValidId(uid) && isVerified() && isValidUserAccount(incoming())
+        && incoming().uid == uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (uid == request.auth.uid && incoming().role == 'student' && incoming().status == 'active')
+        );
+      allow update: if isValidId(uid) && isVerified() && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            uid == request.auth.uid
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'personId', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(uid) && isAdmin() && isValidAdminSentinel(incoming()) && incoming().grantedAt == request.time;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /departments/{deptId} {
+      allow get: if isValidId(deptId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(deptId) && isAdmin() && isValidDepartment(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(deptId) && isAdmin() && isValidDepartment(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(deptId) && isAdmin();
+    }
+
+    match /people/{personId} {
+      allow get: if isValidId(personId) && isSignedIn() && (isAdmin() || isOperator() || existing().ownerUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || isOperator() || existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(personId) && isVerified() && isValidPerson(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().ownerUid == request.auth.uid && incoming().accountStatus == 'active' && incoming().faceRegistered == false)
+        );
+      allow update: if isValidId(personId) && isVerified() && isValidPerson(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid
+            && incoming().ownerUid == existing().ownerUid
+            && incoming().regNumber == existing().regNumber
+            && incoming().accountStatus == existing().accountStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly(['faceRegistered', 'faceConsentGiven', 'mobile', 'photoUrl', 'accessibilityPinHash', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(personId) && isAdmin();
+    }
+
+    match /face_records/{personId} {
+      allow get: if isValidId(personId) && isSignedIn() && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(personId) && isVerified() && isValidFaceRecord(incoming())
+        && incoming().personId == personId
+        && incoming().consentTimestamp == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || incoming().ownerUid == request.auth.uid);
+      allow update: if isValidId(personId) && isVerified() && isValidFaceRecord(incoming())
+        && incoming().personId == existing().personId
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid
+            && incoming().ownerUid == existing().ownerUid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['referenceImageData', 'faceSummary', 'fingerprintHash', 'consentGiven', 'consentTimestamp', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(personId) && isAdmin();
+    }
+
+    match /operators/{operatorId} {
+      allow get: if isValidId(operatorId) && isSignedIn() && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(operatorId) && isAdmin() && isValidOperator(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(operatorId) && isAdmin() && isValidOperator(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(operatorId) && isAdmin();
+    }
+
+    match /meals/{mealId} {
+      allow get: if isValidId(mealId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(mealId) && isAdmin() && isValidMeal(incoming());
+      allow update: if isValidId(mealId) && isAdmin() && isValidMeal(incoming())
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow delete: if isValidId(mealId) && isAdmin();
+    }
+
+    match /tokens/{tokenId} {
+      allow get: if isValidId(tokenId) && isSignedIn() && (isAdmin() || isOperator() || existing().ownerUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || isOperator() || existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(tokenId) && isVerified() && isValidToken(incoming())
+        && incoming().createdAt == request.time
+        && tokenId == incoming().personId + '_' + incoming().dateKey
+        && (
+          isAdmin() ||
+          (incoming().ownerUid == request.auth.uid && incoming().reprintCount == 0 && incoming().status == 'active')
+        );
+      allow update: if isValidId(tokenId) && isVerified() && isValidToken(incoming())
+        && incoming().personId == existing().personId
+        && incoming().dateKey == existing().dateKey
+        && incoming().barcodeValue == existing().barcodeValue
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reprintCount', 'expiresAtIso', 'verificationMethod'])
+        );
+      allow delete: if isValidId(tokenId) && isAdmin();
+    }
+
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && isSignedIn() && (isAdmin() || isOperator() || existing().personId == request.auth.uid || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && existing().personId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.personId));
+      allow list: if isSignedIn() && (isAdmin() || isOperator() || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && existing().personId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.personId));
+      allow create: if isValidId(txId) && isVerified() && isValidTransaction(incoming())
+        && incoming().createdAt == request.time
+        && incoming().operatorUid == request.auth.uid
+        && isOperator()
+        && (
+          (incoming().status == 'served' && txId == 'SERVED_' + incoming().personId + '_' + incoming().dateKey + '_' + incoming().mealId) ||
+          (incoming().status == 'rejected')
+        );
+      allow update: if false;
+      allow delete: if isValidId(txId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidSettings(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isSignedIn() && (
+        isAdmin() ||
+        existing().targetRole == 'all' ||
+        existing().targetUid == request.auth.uid ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && existing().targetRole == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role)
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        existing().targetRole == 'all' ||
+        existing().targetUid == request.auth.uid ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && existing().targetRole == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role)
+      );
+      allow create: if isValidId(notifId) && isVerified() && isValidNotification(incoming())
+        && incoming().createdAt == request.time
+        && (isAdmin() || (incoming().targetUid == request.auth.uid && incoming().read == false));
+      allow update: if isValidId(notifId) && isVerified() && isValidNotification(incoming())
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          (
+            (existing().targetUid == request.auth.uid || existing().targetRole == 'all')
+            && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+          )
+        );
+      allow delete: if isValidId(notifId) && isAdmin();
+    }
+
+    match /logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isVerified() && isValidLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,233 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "User Account",
+      "description": "Authenticated user account and assigned canteen role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "operator", "staff", "student"] },
+        "personId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "photoUrl": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "AdminSentinel": {
+      "title": "Admin Sentinel",
+      "description": "Trusted administrator lookup document.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 180 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "grantedAt"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Academic department or technical trade group.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 20, "pattern": "^[A-Z0-9_\\-]+$" },
+        "hodName": { "type": "string", "maxLength": 100 },
+        "trades": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "code", "createdAt"]
+    },
+    "PersonRecord": {
+      "title": "Student or Staff Record",
+      "description": "Registered college student or staff member eligible for canteen meals.",
+      "type": "object",
+      "properties": {
+        "regNumber": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["student", "staff"] },
+        "departmentId": { "type": "string", "maxLength": 128 },
+        "departmentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "trade": { "type": "string", "maxLength": 100 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "email": { "type": "string", "maxLength": 180 },
+        "photoUrl": { "type": "string", "maxLength": 600 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "faceRegistered": { "type": "boolean" },
+        "faceConsentGiven": { "type": "boolean" },
+        "accountStatus": { "type": "string", "enum": ["active", "inactive"] },
+        "accessibilityPinHash": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["regNumber", "fullName", "category", "departmentName", "accountStatus", "faceRegistered", "faceConsentGiven", "createdAt", "updatedAt"]
+    },
+    "FaceRecord": {
+      "title": "Face Verification Record",
+      "description": "Protected biometric reference snapshot metadata and consent record.",
+      "type": "object",
+      "properties": {
+        "personId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "consentGiven": { "type": "boolean" },
+        "consentTimestamp": { "type": "string", "format": "date-time" },
+        "referenceImageData": { "type": "string", "maxLength": 220000 },
+        "faceSummary": { "type": "string", "maxLength": 500 },
+        "fingerprintHash": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["personId", "consentGiven", "consentTimestamp", "fingerprintHash", "updatedAt"]
+    },
+    "OperatorRecord": {
+      "title": "Canteen Operator",
+      "description": "Authorized canteen counter operator account.",
+      "type": "object",
+      "properties": {
+        "operatorCode": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "counterName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "email": { "type": "string", "maxLength": 180 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["operatorCode", "fullName", "counterName", "status", "createdAt"]
+    },
+    "MealSchedule": {
+      "title": "Meal Schedule",
+      "description": "Meal category configuration and separate timings for students and staff.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "enum": ["Breakfast", "Lunch", "Evening Snacks", "Dinner"] },
+        "enabled": { "type": "boolean" },
+        "studentStart": { "type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$", "maxLength": 5 },
+        "studentEnd": { "type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$", "maxLength": 5 },
+        "staffStart": { "type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$", "maxLength": 5 },
+        "staffEnd": { "type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$", "maxLength": 5 },
+        "studentEligible": { "type": "boolean" },
+        "staffEligible": { "type": "boolean" },
+        "dailyQuota": { "type": "integer" },
+        "sortOrder": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "enabled", "studentStart", "studentEnd", "staffStart", "staffEnd", "studentEligible", "staffEligible", "dailyQuota", "sortOrder"]
+    },
+    "BarcodeToken": {
+      "title": "Daily Barcode Token",
+      "description": "Unique daily meal barcode linked to one student or staff member.",
+      "type": "object",
+      "properties": {
+        "barcodeValue": { "type": "string", "minLength": 6, "maxLength": 64, "pattern": "^[A-Z0-9_\\-]+$" },
+        "personId": { "type": "string", "maxLength": 128 },
+        "regNumber": { "type": "string", "maxLength": 40 },
+        "personName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["student", "staff"] },
+        "departmentName": { "type": "string", "maxLength": 100 },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "expiresAtIso": { "type": "string", "maxLength": 40 },
+        "verificationMethod": { "type": "string", "enum": ["face_ai", "accessibility_pin", "admin_reprint"] },
+        "gpsDistanceMeters": { "type": "number" },
+        "gpsAccuracyMeters": { "type": "number" },
+        "gpsVerified": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "expired", "revoked"] },
+        "reprintCount": { "type": "integer" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["barcodeValue", "personId", "regNumber", "personName", "category", "departmentName", "dateKey", "expiresAtIso", "verificationMethod", "gpsVerified", "status", "reprintCount", "ownerUid", "createdAt"]
+    },
+    "MealTransaction": {
+      "title": "Meal Transaction",
+      "description": "Served or rejected barcode scan transaction recorded by an operator.",
+      "type": "object",
+      "properties": {
+        "barcodeValue": { "type": "string", "maxLength": 64 },
+        "tokenId": { "type": "string", "maxLength": 180 },
+        "personId": { "type": "string", "maxLength": 128 },
+        "regNumber": { "type": "string", "maxLength": 40 },
+        "personName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["student", "staff", "unknown"] },
+        "departmentName": { "type": "string", "maxLength": 100 },
+        "mealId": { "type": "string", "maxLength": 64 },
+        "mealName": { "type": "string", "maxLength": 40 },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "timeLabel": { "type": "string", "maxLength": 20 },
+        "operatorUid": { "type": "string", "maxLength": 128 },
+        "operatorName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["served", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 200 },
+        "scanMethod": { "type": "string", "enum": ["usb_hid", "camera", "manual"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["barcodeValue", "personName", "category", "mealName", "dateKey", "timeLabel", "operatorUid", "operatorName", "status", "scanMethod", "createdAt"]
+    },
+    "CollegeSettings": {
+      "title": "College Settings",
+      "description": "Global campus canteen configuration including GPS geofence and barcode policy.",
+      "type": "object",
+      "properties": {
+        "collegeName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "collegeAddress": { "type": "string", "maxLength": 260 },
+        "collegeTagline": { "type": "string", "maxLength": 160 },
+        "canteenLat": { "type": "number" },
+        "canteenLng": { "type": "number" },
+        "allowedRadiusMeters": { "type": "integer" },
+        "barcodePrefix": { "type": "string", "minLength": 2, "maxLength": 12, "pattern": "^[A-Z0-9]+$" },
+        "barcodeExpiryHour": { "type": "integer" },
+        "soundAlertsEnabled": { "type": "boolean" },
+        "requireFaceForBarcode": { "type": "boolean" },
+        "requireGpsForBarcode": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["collegeName", "canteenLat", "canteenLng", "allowedRadiusMeters", "barcodePrefix", "barcodeExpiryHour", "soundAlertsEnabled", "requireFaceForBarcode", "requireGpsForBarcode", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "Notification",
+      "description": "User or role-scoped canteen announcement or verification alert.",
+      "type": "object",
+      "properties": {
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "targetRole": { "type": "string", "enum": ["all", "super_admin", "operator", "staff", "student"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "severity": { "type": "string", "enum": ["info", "success", "warning", "error"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetRole", "title", "message", "severity", "read", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Immutable activity audit log for administrative and scanner actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetType": { "type": "string", "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 160 },
+        "details": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "action", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": "UserAccount", "description": "User account profiles and role bindings" },
+    "/admins/{uid}": { "schema": "AdminSentinel", "description": "Trusted admin lookup records" },
+    "/departments/{deptId}": { "schema": "Department", "description": "College departments and trades" },
+    "/people/{personId}": { "schema": "PersonRecord", "description": "Registered students and staff members" },
+    "/face_records/{personId}": { "schema": "FaceRecord", "description": "Protected biometric face registration records" },
+    "/operators/{operatorId}": { "schema": "OperatorRecord", "description": "Authorized canteen counter operators" },
+    "/meals/{mealId}": { "schema": "MealSchedule", "description": "Meal categories and schedule timings" },
+    "/tokens/{tokenId}": { "schema": "BarcodeToken", "description": "Unique daily barcode passes keyed by personId_dateKey" },
+    "/transactions/{txId}": { "schema": "MealTransaction", "description": "Meal served and rejected scan records" },
+    "/settings/{settingId}": { "schema": "CollegeSettings", "description": "Campus canteen GPS, barcode, and policy settings" },
+    "/notifications/{notifId}": { "schema": "NotificationItem", "description": "Announcements and verification alerts" },
+    "/logs/{logId}": { "schema": "AuditLog", "description": "Immutable system activity audit trail" }
+  }
+}
